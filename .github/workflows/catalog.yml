@@ -5,6 +5,11 @@ on:
   schedule:
     - cron: '37 4 * * *'
   workflow_dispatch:
+    inputs:
+      pilot:
+        description: Signed Hyprland pilot targets JSON (leave empty for renewal)
+        required: false
+        type: string
 
 concurrency:
   group: clause-catalog
@@ -25,12 +30,22 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --require-hashes -r scripts/requirements.txt
+      - name: Verify the signed pilot, publish the draft and verify the public download
+        if: inputs.pilot != ''
+        env:
+          PILOT: ${{ inputs.pilot }}
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP/venv/bin/python" scripts/pilot.py'
       - name: Renew online metadata
         if: github.event_name != 'push'
         env:
+          PILOT: ${{ inputs.pilot }}
           SNAPSHOT_KEY: ${{ secrets.SNAPSHOT_KEY }}
           TIMESTAMP_KEY: ${{ secrets.TIMESTAMP_KEY }}
-        run: '"$RUNNER_TEMP/venv/bin/python" scripts/refresh.py'
+        run: |
+          args=()
+          if [[ -n "$PILOT" ]]; then args+=(--pilot); fi
+          "$RUNNER_TEMP/venv/bin/python" scripts/refresh.py "${args[@]}"
       - name: Verify signatures and stage the public site
         run: |
           "$RUNNER_TEMP/venv/bin/python" scripts/refresh.py --verify
@@ -42,7 +57,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add metadata/*.snapshot.json metadata/timestamp.json
+          git add metadata/*.targets.json metadata/*.snapshot.json metadata/timestamp.json
           git commit -m "Refresh Clause snapshot and timestamp"
           git push origin HEAD:main
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5

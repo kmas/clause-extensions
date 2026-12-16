@@ -52,7 +52,27 @@ def load(folder, *, renewing=False):
     return root, snapshot, timestamp
 
 
-def refresh(folder, env):
+TAG = "hyprland-v0.1.0"
+NAME = "hyprland-0.1.0-x86_64-unknown-linux-gnu.tar.gz"
+PATH = f"{TAG}/{NAME}"
+URL = "https://github.com/kmas/clause-extensions/releases/download/" + PATH
+
+
+def approved(root, snapshot, data):
+    require(snapshot.signed.meta["targets.json"].version == 1, "Pilot already published")
+    doc = Metadata.from_bytes(data)
+    root.verify_delegate("targets", doc)
+    role = doc.signed
+    require(isinstance(role, Targets) and role.version == 2 and not role.is_expired()
+            and role.delegations is None and set(role.targets) == {PATH}, "Unexpected catalog")
+    target = role.targets[PATH]
+    require(target.custom["id"] == "hyprland" and target.custom["version"] == "0.1.0"
+            and target.custom["target"] == "x86_64-unknown-linux-gnu"
+            and set(target.hashes) == {"sha256"}, "Wrong pilot")
+    return target
+
+
+def refresh(folder, env, *, pilot=False):
     root, old_snapshot, old_timestamp = load(folder, renewing=True)
 
     def signed(role):
@@ -64,7 +84,12 @@ def refresh(folder, env):
 
     now = datetime.now(timezone.utc)
     version = old_snapshot.signed.version + 1
-    snapshot = signed(Snapshot(version, expires=now + timedelta(days=7), meta=old_snapshot.signed.meta))
+    meta = old_snapshot.signed.meta
+    if pilot:
+        data = (folder / "2.targets.json").read_bytes()
+        approved(root, old_snapshot, data)
+        meta = {"targets.json": MetaFile.from_data(2, data, ["sha256"])}
+    snapshot = signed(Snapshot(version, expires=now + timedelta(days=7), meta=meta))
     timestamp = signed(Timestamp(old_timestamp.signed.version + 1, expires=now + timedelta(days=2),
                                  snapshot_meta=MetaFile.from_data(version, snapshot, ["sha256"])))
     with (folder / f"{version}.snapshot.json").open("xb") as output:
@@ -76,7 +101,9 @@ def refresh(folder, env):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--verify"]:
         load(FOLDER)
+    elif sys.argv[1:] == ["--pilot"]:
+        refresh(FOLDER, os.environ, pilot=True)
     elif not sys.argv[1:]:
         refresh(FOLDER, os.environ)
     else:
-        sys.exit("usage: refresh.py [--verify]")
+        sys.exit("usage: refresh.py [--verify|--pilot]")

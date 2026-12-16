@@ -2,7 +2,7 @@
 
 This repository hosts the official extension catalog and release downloads for Clause.
 
-**Status** — The signed catalog is online. The first extension is still in testing.
+**Status** — The signed catalog is online. Run `clause ext search` to list available extensions.
 
 ## How distribution works
 
@@ -28,3 +28,12 @@ python3 -m venv /tmp/clause-verify
 /tmp/clause-verify/bin/pip install --only-binary=:all: --require-hashes -r scripts/requirements.txt
 /tmp/clause-verify/bin/python scripts/refresh.py --verify
 ```
+
+## Hyprland pilot
+
+The optional workflow input `pilot` accepts signed version 2 targets JSON for
+Hyprland 0.1.0 on x86-64 Linux. The workflow verifies the signature and the
+draft asset before publishing the immutable release. It downloads the public
+asset anonymously and checks it again before updating the catalog. A failed
+download leaves the existing catalog in place. Dispatch the same signed input
+again to retry after the release is public.
