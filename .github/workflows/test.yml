@@ -1,0 +1,21 @@
+name: Test distribution
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ['scripts/**', '.github/workflows/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Exercise publication and renewal with disposable keys
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --require-hashes -r scripts/requirements.txt
+          "$RUNNER_TEMP/venv/bin/python" -m unittest discover -s scripts -v

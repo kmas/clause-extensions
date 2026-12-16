@@ -37,3 +37,11 @@ draft asset before publishing the immutable release. It downloads the public
 asset anonymously and checks it again before updating the catalog. A failed
 download leaves the existing catalog in place. Dispatch the same signed input
 again to retry after the release is public.
+
+## Distribution tests
+
+Packages are built and signed locally. GitHub-hosted runners test the
+distribution scripts on pull requests, on changes to scripts and workflows
+on main, and before publishing the pilot. The tests use temporary keys and
+simulated release downloads. Run them locally in the verification environment
+with `python -m unittest discover -s scripts -v`.

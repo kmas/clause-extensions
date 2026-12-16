@@ -30,6 +30,9 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --require-hashes -r scripts/requirements.txt
+      - name: Test distribution before release
+        if: inputs.pilot != ''
+        run: '"$RUNNER_TEMP/venv/bin/python" -m unittest discover -s scripts -v'
       - name: Verify the signed pilot, publish the draft and verify the public download
         if: inputs.pilot != ''
         env:
