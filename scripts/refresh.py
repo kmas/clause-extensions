@@ -1,7 +1,9 @@
 """Verify the published Clause catalog and renew only the two online TUF roles."""
 import hashlib
 import os
+import re
 import sys
+from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -49,31 +51,44 @@ def load(folder, *, renewing=False):
     require(set(snapshot.signed.meta) == {"targets.json"}, "Unexpected snapshot entries")
     targets = linked(snapshot.signed.meta["targets.json"], Targets)
     require(targets.signed.delegations is None, "Unexpected delegations")
-    return root, snapshot, timestamp
+    return root, snapshot, timestamp, targets
 
 
-TAG = "hyprland-v0.1.0"
-NAME = "hyprland-0.1.0-x86_64-unknown-linux-gnu.tar.gz"
-PATH = f"{TAG}/{NAME}"
-URL = "https://github.com/kmas/clause-extensions/releases/download/" + PATH
+PLATFORM = "x86_64-unknown-linux-gnu"
 
 
-def approved(root, snapshot, data):
-    require(snapshot.signed.meta["targets.json"].version == 1, "Pilot already published")
+def approved(root, current, data):
     doc = Metadata.from_bytes(data)
     root.verify_delegate("targets", doc)
     role = doc.signed
-    require(isinstance(role, Targets) and role.version == 2 and not role.is_expired()
-            and role.delegations is None and set(role.targets) == {PATH}, "Unexpected catalog")
-    target = role.targets[PATH]
-    require(target.custom["id"] == "hyprland" and target.custom["version"] == "0.1.0"
-            and target.custom["target"] == "x86_64-unknown-linux-gnu"
-            and set(target.hashes) == {"sha256"}, "Wrong pilot")
+    old = current.signed
+    require(isinstance(role, Targets) and role.version == old.version + 1
+            and not role.is_expired(), "Expected next targets version")
+    added = role.targets.keys() - old.targets.keys()
+    require(len(added) == 1, "Expected one new package")
+    path, = added
+    target = role.targets[path]
+    expected = deepcopy(old)
+    expected.version += 1
+    expected.targets[path] = target
+    require(Metadata(expected).signed_bytes == doc.signed_bytes, "Changed existing catalog")
+    custom = target.custom
+    ident, version = custom["id"], custom["version"]
+    require(re.fullmatch(r"[a-z][a-z0-9_-]*", ident)
+            and re.fullmatch(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", version)
+            and custom["target"] == PLATFORM
+            and isinstance(custom.get("activation"), dict)
+            and isinstance(custom.get("reach"), dict)
+            and "withdrawn" not in custom
+            and path == f"{ident}-v{version}/{ident}-{version}-{PLATFORM}.tar.gz"
+            and 0 < target.length <= 64 << 20
+            and set(target.hashes) == {"sha256"}
+            and re.fullmatch("[0-9a-f]{64}", target.hashes["sha256"]), "Invalid package")
     return target
 
 
-def refresh(folder, env, *, pilot=False):
-    root, old_snapshot, old_timestamp = load(folder, renewing=True)
+def refresh(folder, env, *, advance=False):
+    root, old_snapshot, old_timestamp, current = load(folder, renewing=True)
 
     def signed(role):
         key = load_pem_private_key(env[role.type.upper() + "_KEY"].encode(), password=None)
@@ -85,10 +100,11 @@ def refresh(folder, env, *, pilot=False):
     now = datetime.now(timezone.utc)
     version = old_snapshot.signed.version + 1
     meta = old_snapshot.signed.meta
-    if pilot:
-        data = (folder / "2.targets.json").read_bytes()
-        approved(root, old_snapshot, data)
-        meta = {"targets.json": MetaFile.from_data(2, data, ["sha256"])}
+    if advance:
+        next_version = current.signed.version + 1
+        data = (folder / f"{next_version}.targets.json").read_bytes()
+        approved(root, current, data)
+        meta = {"targets.json": MetaFile.from_data(next_version, data, ["sha256"])}
     snapshot = signed(Snapshot(version, expires=now + timedelta(days=7), meta=meta))
     timestamp = signed(Timestamp(old_timestamp.signed.version + 1, expires=now + timedelta(days=2),
                                  snapshot_meta=MetaFile.from_data(version, snapshot, ["sha256"])))
@@ -101,9 +117,9 @@ def refresh(folder, env, *, pilot=False):
 if __name__ == "__main__":
     if sys.argv[1:] == ["--verify"]:
         load(FOLDER)
-    elif sys.argv[1:] == ["--pilot"]:
-        refresh(FOLDER, os.environ, pilot=True)
+    elif sys.argv[1:] == ["--advance"]:
+        refresh(FOLDER, os.environ, advance=True)
     elif not sys.argv[1:]:
         refresh(FOLDER, os.environ)
     else:
-        sys.exit("usage: refresh.py [--verify|--pilot]")
+        sys.exit("usage: refresh.py [--verify|--advance]")

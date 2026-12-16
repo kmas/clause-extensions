@@ -6,8 +6,8 @@ on:
     - cron: '37 4 * * *'
   workflow_dispatch:
     inputs:
-      pilot:
-        description: Signed Hyprland pilot targets JSON (leave empty for renewal)
+      signed_targets:
+        description: Signed next targets JSON (leave empty for renewal)
         required: false
         type: string
 
@@ -31,23 +31,23 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --only-binary=:all: --require-hashes -r scripts/requirements.txt
       - name: Test distribution before release
-        if: inputs.pilot != ''
+        if: inputs.signed_targets != ''
         run: '"$RUNNER_TEMP/venv/bin/python" -m unittest discover -s scripts -v'
-      - name: Verify the signed pilot, publish the draft and verify the public download
-        if: inputs.pilot != ''
+      - name: Verify the signed catalog, publish the draft and verify the public download
+        if: inputs.signed_targets != ''
         env:
-          PILOT: ${{ inputs.pilot }}
+          SIGNED_TARGETS: ${{ inputs.signed_targets }}
           GH_TOKEN: ${{ github.token }}
-        run: '"$RUNNER_TEMP/venv/bin/python" scripts/pilot.py'
+        run: '"$RUNNER_TEMP/venv/bin/python" scripts/publish.py'
       - name: Renew online metadata
         if: github.event_name != 'push'
         env:
-          PILOT: ${{ inputs.pilot }}
+          SIGNED_TARGETS: ${{ inputs.signed_targets }}
           SNAPSHOT_KEY: ${{ secrets.SNAPSHOT_KEY }}
           TIMESTAMP_KEY: ${{ secrets.TIMESTAMP_KEY }}
         run: |
           args=()
-          if [[ -n "$PILOT" ]]; then args+=(--pilot); fi
+          if [[ -n "$SIGNED_TARGETS" ]]; then args+=(--advance); fi
           "$RUNNER_TEMP/venv/bin/python" scripts/refresh.py "${args[@]}"
       - name: Verify signatures and stage the public site
         run: |

@@ -29,10 +29,11 @@ python3 -m venv /tmp/clause-verify
 /tmp/clause-verify/bin/python scripts/refresh.py --verify
 ```
 
-## Hyprland pilot
+## Publishing a release
 
-The optional workflow input `pilot` accepts signed version 2 targets JSON for
-Hyprland 0.1.0 on x86-64 Linux. The workflow verifies the signature and the
+The optional workflow input `signed_targets` accepts the next signed targets JSON.
+It must preserve the existing catalog and add one stable x86-64 Linux release
+at `ID-vVERSION/ID-VERSION-x86_64-unknown-linux-gnu.tar.gz`. The workflow verifies the signature and the
 draft asset before publishing the immutable release. It downloads the public
 asset anonymously and checks it again before updating the catalog. A failed
 download leaves the existing catalog in place. Dispatch the same signed input
@@ -42,6 +43,6 @@ again to retry after the release is public.
 
 Packages are built and signed locally. GitHub-hosted runners test the
 distribution scripts on pull requests, on changes to scripts and workflows
-on main, and before publishing the pilot. The tests use temporary keys and
+on main, and before each publication. The tests use temporary keys and
 simulated release downloads. Run them locally in the verification environment
 with `python -m unittest discover -s scripts -v`.
