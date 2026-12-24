@@ -54,7 +54,7 @@ def load(folder, *, renewing=False):
     return root, snapshot, timestamp, targets
 
 
-PLATFORM = "x86_64-unknown-linux-gnu"
+PLATFORMS = {"any", "x86_64-unknown-linux-gnu"}
 
 
 def approved(root, current, data):
@@ -73,14 +73,16 @@ def approved(root, current, data):
     expected.targets[path] = target
     require(Metadata(expected).signed_bytes == doc.signed_bytes, "Changed existing catalog")
     custom = target.custom
-    ident, version = custom["id"], custom["version"]
+    ident, version, platform = custom["id"], custom["version"], custom["target"]
+    tag = f"{ident}-v{version}"
+    require(all(old_path.split("/")[0] != tag for old_path in old.targets), "Release already published")
     require(re.fullmatch(r"[a-z][a-z0-9_-]*", ident)
             and re.fullmatch(r"(?:0|[1-9][0-9]*)(?:[.](?:0|[1-9][0-9]*)){2}", version)
-            and custom["target"] == PLATFORM
+            and platform in PLATFORMS
             and isinstance(custom.get("activation"), dict)
             and isinstance(custom.get("reach"), dict)
             and "withdrawn" not in custom
-            and path == f"{ident}-v{version}/{ident}-{version}-{PLATFORM}.tar.gz"
+            and path == f"{tag}/{ident}-{version}-{platform}.tar.gz"
             and 0 < target.length <= 64 << 20
             and set(target.hashes) == {"sha256"}
             and re.fullmatch("[0-9a-f]{64}", target.hashes["sha256"]), "Invalid package")

@@ -32,8 +32,15 @@ python3 -m venv /tmp/clause-verify
 ## Publishing a release
 
 The optional workflow input `signed_targets` accepts the next signed targets JSON.
-It must preserve the existing catalog and add one stable x86-64 Linux release
-at `ID-vVERSION/ID-VERSION-x86_64-unknown-linux-gnu.tar.gz`. The workflow verifies the signature and the
+It must preserve the existing catalog and add one stable release, with one package:
+
+| Package | Path |
+| --- | --- |
+| For x86-64 Linux | `ID-vVERSION/ID-VERSION-x86_64-unknown-linux-gnu.tar.gz` |
+| For any architecture, for an extension written in a scripting language | `ID-vVERSION/ID-VERSION-any.tar.gz` |
+
+A version is published as one or the other, not both. A package for any architecture needs Clause 0.4
+or newer and the interpreter it names. The workflow verifies the signature and the
 draft asset before publishing the immutable release. It downloads the public
 asset anonymously and checks it again before updating the catalog. A failed
 download leaves the existing catalog in place. Dispatch the same signed input
